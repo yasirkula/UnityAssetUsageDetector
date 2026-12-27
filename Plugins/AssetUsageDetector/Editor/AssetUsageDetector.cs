@@ -1,5 +1,8 @@
 using UnityEngine;
 using UnityEditor;
+#if ASSET_USAGE_ADDRESSABLES
+using UnityEditor.AddressableAssets.Settings;
+#endif
 using UnityEngine.SceneManagement;
 using UnityEditor.SceneManagement;
 using System.Collections.Generic;
@@ -1104,8 +1107,8 @@ namespace AssetUsageDetectorNamespace
 		private bool AssetHasAnyReference( string assetPath )
 		{
 #if ASSET_USAGE_ADDRESSABLES
-			if( searchParameters.addressablesSupport )
-				return true;
+            if (searchParameters.addressablesSupport || AssetDatabase.GetMainAssetTypeAtPath(assetPath) == typeof(AddressableAssetSettings))
+                return true;
 #endif
 
 			if( assetsToSearchPathsSet.Contains( assetPath ) )
