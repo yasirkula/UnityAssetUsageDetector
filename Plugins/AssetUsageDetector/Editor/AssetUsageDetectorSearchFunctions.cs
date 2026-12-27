@@ -1543,7 +1543,7 @@ namespace AssetUsageDetectorNamespace
 
 					// Values stored inside ICollection objects are searched using IEnumerable,
 					// no need to have duplicate search entries
-					if( !( variableValue is ICollection ) )
+                    if (variableValue is Object || variableValue is not ICollection)
 					{
 #if ASSET_USAGE_ADDRESSABLES
 						if( searchParameters.addressablesSupport && variableValue is AssetReference )
@@ -1564,13 +1564,13 @@ namespace AssetUsageDetectorNamespace
 						}
 					}
 
-					if( variableValue is IEnumerable && !( variableValue is Transform ) )
+                    if (variableValue is IEnumerable enumerable && variableValue is not Object)
 					{
 						// If the field is IEnumerable (possibly an array or collection), search through members of it
 						// Note that Transform IEnumerable (children of the transform) is not iterated
 						int index = 0;
 						List<Object> foundReferences = null;
-						foreach( object element in (IEnumerable) variableValue )
+                        foreach (object element in enumerable)
 						{
 							ReferenceNode searchResult = SearchObject( PreferablyGameObject( element ) );
 							if( searchResult != null && searchResult != referenceNode )
