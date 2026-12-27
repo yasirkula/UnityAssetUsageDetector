@@ -1354,6 +1354,8 @@ namespace AssetUsageDetectorNamespace
 		private void SearchShaderSourceCodeForCGIncludes( ReferenceNode referenceNode )
 		{
 			string shaderPath = AssetDatabase.GetAssetPath( (Object) referenceNode.nodeObject );
+            if (!File.Exists(shaderPath))
+                return;
 
 			// Iterate over all these occurrences:    #include "INCLUDE_REFERENCE"   or   #include_with_pragmas "INCLUDE_REFERENCE"
 			IterateOverValuesInString( File.ReadAllText( shaderPath ), new string[] { "#include ", "#include_with_pragmas " }, '"', ( include ) =>
