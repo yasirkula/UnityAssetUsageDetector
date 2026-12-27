@@ -387,6 +387,7 @@ namespace AssetUsageDetectorNamespace
 						SearchResultTooltip.Show( hoveredDataRect, hoveredData.tooltipText );
 					else
 					{
+                        SearchResultTooltip.Hide();
 						customTooltipShowTime = EditorApplication.timeSinceStartup + AssetUsageDetectorSettings.CustomTooltipDelay;
 						EditorApplication.update += ShowTooltipDelayed;
 					}

@@ -575,7 +575,7 @@ namespace AssetUsageDetectorNamespace
 				}
 			}
 
-			if( Event.current.type == EventType.MouseLeaveWindow )
+            if (Event.current.type == EventType.MouseLeaveWindow && mouseOverWindow is not SearchResultTooltip tooltip)
 			{
 				SearchResultTooltip.Hide();
 

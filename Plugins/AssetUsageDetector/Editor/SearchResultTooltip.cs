@@ -9,6 +9,8 @@ namespace AssetUsageDetectorNamespace
 		private static SearchResultTooltip mainWindow;
 		private static string tooltip;
 
+        private static readonly MethodInfo showEditorWindowAsTooltipMethod = typeof(EditorWindow).GetMethod("ShowTooltip", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+
 		private static GUIStyle m_style;
 		internal static GUIStyle Style
 		{
@@ -32,7 +34,11 @@ namespace AssetUsageDetectorNamespace
             if (!mainWindow)
             {
                 mainWindow = CreateInstance<SearchResultTooltip>();
-                mainWindow.ShowPopup();
+
+                if (showEditorWindowAsTooltipMethod != null)
+                    showEditorWindowAsTooltipMethod.Invoke(mainWindow, null);
+                else
+                    mainWindow.ShowPopup();
             }
 
 			Vector2 preferredSize = Style.CalcSize( new GUIContent( tooltip ) ) + Style.contentOffset + new Vector2( Style.padding.horizontal + Style.margin.horizontal, Style.padding.vertical + Style.margin.vertical );
@@ -58,13 +64,28 @@ namespace AssetUsageDetectorNamespace
 					preferredPosition = screenFittedPositionLeft;
 			}
 
+            /// If the tooltip overflows into <see cref="AssetUsageDetectorWindow"/>, try showing it below/above the hovered row.
+            Rect sourceRect = new Rect(sourcePosition.x + 10f, sourcePosition.y - 4f, sourcePosition.width - 20f, EditorGUIUtility.singleLineHeight + AssetUsageDetectorSettings.ExtraRowHeight + 8f);
+            if (preferredPosition.Overlaps(sourceRect))
+            {
+                Rect positionBelow = new Rect(preferredPosition.x,sourceRect.yMax,preferredPosition.width,preferredPosition.height);
+                if (!positionBelow.Overlaps(sourceRect))
+                    preferredPosition = positionBelow;
+                else
+                {
+                    Rect positionAbove = new Rect(preferredPosition.x,sourceRect.yMin - preferredPosition.height,preferredPosition.width,preferredPosition.height);
+                    if (!positionAbove.Overlaps(sourceRect))
+                        preferredPosition = positionAbove;
+                }
+            }
+
 			SearchResultTooltip.tooltip = tooltip;
 			mainWindow.minSize = preferredPosition.size;
 			mainWindow.position = preferredPosition;
 			mainWindow.Repaint();
 
-			if( prevFocusedWindow )
-				prevFocusedWindow.Focus();
+            if (prevFocusedWindow != null && showEditorWindowAsTooltipMethod == null)
+                prevFocusedWindow.Focus();
 		}
 
 		public static void Hide()
@@ -76,14 +97,18 @@ namespace AssetUsageDetectorNamespace
 			}
 		}
 
-		private void OnGUI()
+        protected void OnEnable()
+        {
+            wantsMouseEnterLeaveWindow = true;
+        }
+
+        private void OnGUI()
 		{
-			// If somehow the tooltip isn't automatically closed, allow closing it by clicking on it
-			if( Event.current.type == EventType.MouseDown )
-			{
-				Hide();
-				GUIUtility.ExitGUI();
-			}
+            if (Event.current.type == EventType.MouseLeaveWindow || Event.current.type == EventType.MouseDown)
+            {
+                Hide();
+                GUIUtility.ExitGUI();
+            }
 
 			GUI.Label( new Rect( Vector2.zero, position.size ), tooltip, Style );
 		}
