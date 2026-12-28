@@ -8,6 +8,9 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.U2D;
 using UnityEngine;
+#if ASSET_USAGE_URP
+using UnityEngine.Rendering.Universal;
+#endif
 #if ASSET_USAGE_ADDRESSABLES
 using UnityEngine.ResourceManagement.ResourceProviders;
 #endif
@@ -371,6 +374,12 @@ namespace AssetUsageDetectorNamespace
 			// Searching Tasks for reference may freeze Unity since Task.Result freezes the active thread if Task hasn't completed yet
             if (typeof(Task).IsAssignableFrom(type))
                 return true;
+
+#if ASSET_USAGE_URP_17_OR_NEWER
+            // Its properties log unnecessary errors to console
+            if (typeof(UniversalResourceDataBase).IsAssignableFrom(type))
+                return true;
+#endif
 
             // Searching pointers, ref variables or ref structs for reference throws ArgumentException
             if (type.IsPointer || type.IsByRef || type.IsByRefLike)

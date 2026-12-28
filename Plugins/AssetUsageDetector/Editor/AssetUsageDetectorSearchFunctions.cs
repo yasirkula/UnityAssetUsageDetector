@@ -5,9 +5,6 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
-#if ASSET_USAGE_ADDRESSABLES
-using UnityEditor.AddressableAssets.Settings;
-#endif
 using UnityEditor.Animations;
 using UnityEngine;
 #if ASSET_USAGE_UGUI
@@ -19,7 +16,11 @@ using UnityEditor.U2D;
 using UnityEditor.Compilation;
 using UnityEngine.Rendering;
 using UnityEngine.Tilemaps;
+#if ASSET_USAGE_URP
+using UnityEngine.Rendering.Universal;
+#endif
 #if ASSET_USAGE_ADDRESSABLES
+using UnityEditor.AddressableAssets.Settings;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 #endif
@@ -1737,6 +1738,11 @@ namespace AssetUsageDetectorNamespace
                     else if (currType.IsGenericType && typeof(AsyncOperationBase<>).IsAssignableFrom(currType.GetGenericTypeDefinition()) && propertyName != "Result")
                         continue;
                     else if ((currType == typeof(AsyncOperationHandle) || (currType.IsGenericType && typeof(AsyncOperationHandle<>).IsAssignableFrom(currType.GetGenericTypeDefinition()))) && propertyName != "Result")
+                        continue;
+#endif
+#if ASSET_USAGE_URP
+                    // These properties log unnecessary errors to console
+                    else if (typeof(UniversalRenderer).IsAssignableFrom(currType) && (propertyName == "currentRenderGraphCameraColorHandle" || propertyName == "nextRenderGraphCameraColorHandle"))
                         continue;
 #endif
 					else
