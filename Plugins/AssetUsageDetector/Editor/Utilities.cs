@@ -448,24 +448,11 @@ namespace AssetUsageDetectorNamespace
             return null;
         }
 
-		// Get <get> function for a field
-		public static VariableGetVal CreateGetter( this FieldInfo fieldInfo, Type type )
-		{
-			// Commented the IL generator code below because it might actually be slower than simply using reflection
-			// Credit: https://www.codeproject.com/Articles/14560/Fast-Dynamic-Property-Field-Accessors
-			//DynamicMethod dm = new DynamicMethod( "Get" + fieldInfo.Name, fieldInfo.FieldType, new Type[] { typeof( object ) }, type );
-			//ILGenerator il = dm.GetILGenerator();
-			//// Load the instance of the object (argument 0) onto the stack
-			//il.Emit( OpCodes.Ldarg_0 );
-			//// Load the value of the object's field (fi) onto the stack
-			//il.Emit( OpCodes.Ldfld, fieldInfo );
-			//// return the value on the top of the stack
-			//il.Emit( OpCodes.Ret );
-
-			//return (VariableGetVal) dm.CreateDelegate( typeof( VariableGetVal ) );
-
-			return fieldInfo.GetValue;
-		}
+        // Get <get> function for a field
+        public static VariableGetVal CreateGetter(this FieldInfo fieldInfo)
+        {
+            return fieldInfo.GetValue;
+        }
 
 		// Get <get> function for a property
 		public static VariableGetVal CreateGetter( this PropertyInfo propertyInfo )

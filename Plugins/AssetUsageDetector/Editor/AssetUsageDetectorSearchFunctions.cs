@@ -1619,151 +1619,123 @@ namespace AssetUsageDetectorNamespace
 			}
 		}
 
-		// Get filtered variables for a type
-		private VariableGetterHolder[] GetFilteredVariablesForType( Type type )
-		{
-			VariableGetterHolder[] result;
-			if( typeToVariables.TryGetValue( type, out result ) )
-				return result;
+        private VariableGetterHolder[] GetFilteredVariablesForType(Type type)
+        {
+            if (!typeToVariables.TryGetValue(type, out VariableGetterHolder[] result))
+                typeToVariables[type] = result = GetFilteredVariablesForTypeInternal(type);
 
-			// This is the first time this type of object is seen, filter and cache its variables
-			// Variable filtering process:
-			// 1- skip Obsolete variables
-			// 2- skip primitive types, enums and strings
-			// 3- skip common Unity types that can't hold any references (e.g. Vector3, Rect, Color, Quaternion)
-			// 
-			// P.S. IsIgnoredUnityType() extension function handles steps 2) and 3)
+            return result;
+        }
 
-			validVariables.Clear();
+        private VariableGetterHolder[] GetFilteredVariablesForTypeInternal(Type type)
+        {
+            validVariables.Clear();
 
-			Type currType = type;
-			while( currType != typeof( object ) )
-			{
-                foreach (FieldInfo field in currType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-				{
-					// Skip obsolete fields
-					if( Attribute.IsDefined( field, typeof( ObsoleteAttribute ) ) )
-						continue;
+            for (; type != typeof(object) && type != null; type = type.BaseType)
+            {
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    // Skip obsolete fields
+                    if (Attribute.IsDefined(field, typeof(ObsoleteAttribute)))
+                        continue;
 
                     if (!field.FieldType.CanSearchInstancesWithReflection())
                         continue;
 
-					// Additional filtering for fields:
-					string fieldName = field.Name;
+                    string name = field.Name;
 #if ASSET_USAGE_UGUI
-					// 1- Ignore "m_RectTransform", "m_CanvasRenderer" and "m_Canvas" fields of Graphic components
-					if( typeof( Graphic ).IsAssignableFrom( currType ) &&
-						( fieldName == "m_RectTransform" || fieldName == "m_CanvasRenderer" || fieldName == "m_Canvas" ) )
-						continue;
+                    if (typeof(Graphic).IsAssignableFrom(type) && (name == "m_RectTransform" || name == "m_CanvasRenderer" || name == "m_Canvas"))
+                        continue;
 #endif
 #if ASSET_USAGE_ADDRESSABLES
                     // Search only the 'Result' property of async operation wrappers of Addressables because other variables
                     // are linked in a way such that the search can take forever to complete
-                    if (currType.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null)
+                    if (type == typeof(AsyncOperationHandle) || type.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null || type.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null)
                         continue;
-                    else if (currType == typeof(AsyncOperationHandle) || currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null)
-                        continue;
-                    else if ((fieldName == "m_ProvideHandle" || fieldName == "m_InternalOp" || fieldName == "m_DepOp" || fieldName == "m_WrappedOp") && currType.Namespace is string @namespace &&
+                    else if ((name == "m_ProvideHandle" || name == "m_InternalOp" || name == "m_DepOp" || name == "m_WrappedOp") && type.Namespace is string @namespace &&
                         (@namespace.StartsWithFast("UnityEngine.ResourceManagement") || @namespace.StartsWithFast("UnityEngine.AddressableAssets")))
                         continue;
 #endif
 
-					VariableGetVal getter = field.CreateGetter( type );
-                    if (getter != null)
+                    if (field.CreateGetter() is VariableGetVal getter)
                         validVariables.Add(new VariableGetterHolder(field, getter));
-				}
+                }
 
-                foreach (PropertyInfo property in currType.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-				{
-					// Skip obsolete properties
-					if( Attribute.IsDefined( property, typeof( ObsoleteAttribute ) ) )
-						continue;
+                foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                {
+                    // Skip obsolete properties
+                    if (Attribute.IsDefined(property, typeof(ObsoleteAttribute)))
+                        continue;
 
                     if (!property.PropertyType.CanSearchInstancesWithReflection())
                         continue;
 
-					// Skip properties without a getter function
-					MethodInfo propertyGetter = property.GetGetMethod( true );
-					if( propertyGetter == null )
-						continue;
+                    // Skip properties without a getter function
+                    MethodInfo propertyGetter = property.GetGetMethod(true);
+                    if (propertyGetter == null)
+                        continue;
 
-					// Skip indexer properties
-					if( property.GetIndexParameters().Length > 0 )
-						continue;
+                    // Skip indexer properties
+                    if (property.GetIndexParameters().Length > 0)
+                        continue;
 
-					// No need to check properties with 'override' keyword
-					if( propertyGetter.GetBaseDefinition().DeclaringType != propertyGetter.DeclaringType )
-						continue;
+                    // No need to check properties with 'override' keyword
+                    if (propertyGetter.GetBaseDefinition().DeclaringType != propertyGetter.DeclaringType)
+                        continue;
 
-					string propertyName = property.Name;
+                    string name = property.Name;
 
                     // Ignore "gameObject", "transform", "rectTransform" and "attachedRigidbody" properties of components to get more useful results
-                    if (typeof(Component).IsAssignableFrom(currType) && (propertyName == "gameObject" || propertyName == "transformHandle" ||
-                        propertyName == "transform" || propertyName == "attachedRigidbody" || propertyName == "rectTransform"))
+                    if (typeof(Component).IsAssignableFrom(type) && (name == "gameObject" || name == "transformHandle" || name == "transform" || name == "attachedRigidbody" || name == "rectTransform"))
                         continue;
 #if ASSET_USAGE_UGUI
-					// Ignore "canvasRenderer" and "canvas" properties of Graphic components to get more useful results
-					else if( typeof( Graphic ).IsAssignableFrom( currType ) &&
-						( propertyName == "canvasRenderer" || propertyName == "canvas" ) )
-						continue;
+                    // Ignore "canvasRenderer" and "canvas" properties of Graphic components to get more useful results
+                    else if ((name == "canvasRenderer" || name == "canvas") && typeof(Graphic).IsAssignableFrom(type))
+                        continue;
 #endif
-					// Prevent accessing properties of Unity that instantiate an existing resource (causing memory leak)
-					else if( typeof( MeshFilter ).IsAssignableFrom( currType ) && propertyName == "mesh" )
-						continue;
-					// Same as above
-					else if( ( propertyName == "material" || propertyName == "materials" ) &&
-						( typeof( Renderer ).IsAssignableFrom( currType ) || typeof( Collider ).IsAssignableFrom( currType ) ||
-						typeof( Collider2D ).IsAssignableFrom( currType ) ) )
-						continue;
-					// Ignore certain Material properties that are already searched via SearchMaterial function (also, if a material doesn't have a _Color or _BaseColor
-					// property and its "color" property is called, it logs an error to the console, so this rule helps avoid that scenario, as well)
-					else if( ( propertyName == "color" || propertyName == "mainTexture" ) && typeof( Material ).IsAssignableFrom( currType ) )
-						continue;
-					// Ignore "parameters" property of Animator since it doesn't contain any useful data and logs a warning to the console when Animator is inactive
-					else if( typeof( Animator ).IsAssignableFrom( currType ) && propertyName == "parameters" )
-						continue;
-					// Ignore "spriteAnimator" property of TMP_Text component because this property adds a TMP_SpriteAnimator component to the object if it doesn't exist
-					else if( propertyName == "spriteAnimator" && currType.Name == "TMP_Text" )
-						continue;
-					// Ignore "meshFilter" property of TextMeshPro and TMP_SubMesh components because this property adds a MeshFilter component to the object if it doesn't exist
-					else if( propertyName == "meshFilter" && ( currType.Name == "TextMeshPro" || currType.Name == "TMP_SubMesh" ) )
-						continue;
-					// Ignore "users" property of TerrainData because it returns the Terrains in the scene that use that TerrainData. This causes issues with callStack because TerrainData
-					// is already in callStack when Terrains are searched via "users" property of it and hence, Terrain->TerrainData references for that TerrainData can't be found in scenes
-					// (this is how callStack works, it prevents searching an object if it's already in callStack to avoid infinite recursion)
-					else if( propertyName == "users" && typeof( TerrainData ).IsAssignableFrom( currType ) )
-						continue;
+                    // Prevent accessing properties of Unity that instantiate an existing resource (causing memory leak)
+                    else if (name == "mesh" && typeof(MeshFilter).IsAssignableFrom(type))
+                        continue;
+                    // Same as above
+                    else if ((name == "material" || name == "materials") && (typeof(Renderer).IsAssignableFrom(type) || typeof(Collider).IsAssignableFrom(type) || typeof(Collider2D).IsAssignableFrom(type)))
+                        continue;
+                    // Ignore certain Material properties that are already searched via SearchMaterial function (also, if a material doesn't have a _Color or _BaseColor
+                    // property and its "color" property is called, it logs an error to the console, so this rule helps avoid that scenario, as well)
+                    else if ((name == "color" || name == "mainTexture") && typeof(Material).IsAssignableFrom(type))
+                        continue;
+                    // Ignore "parameters" property of Animator since it doesn't contain any useful data and logs a warning to the console when Animator is inactive
+                    else if (name == "parameters" && typeof(Animator).IsAssignableFrom(type))
+                        continue;
+                    // Ignore "spriteAnimator" property of TMP_Text component because this property adds a TMP_SpriteAnimator component to the object if it doesn't exist
+                    else if (name == "spriteAnimator" && type.Name == "TMP_Text")
+                        continue;
+                    // Ignore "meshFilter" property of TextMeshPro and TMP_SubMesh components because this property adds a MeshFilter component to the object if it doesn't exist
+                    else if (name == "meshFilter" && (type.Name == "TextMeshPro" || type.Name == "TMP_SubMesh"))
+                        continue;
+                    // Ignore "users" property of TerrainData because it returns the Terrains in the scene that use that TerrainData. This causes issues with callStack because TerrainData
+                    // is already in callStack when Terrains are searched via "users" property of it and hence, Terrain->TerrainData references for that TerrainData can't be found in scenes
+                    // (this is how callStack works, it prevents searching an object if it's already in callStack to avoid infinite recursion)
+                    else if (name == "users" && typeof(TerrainData).IsAssignableFrom(type))
+                        continue;
 #if ASSET_USAGE_ADDRESSABLES
                     // Search only the 'Result' property of async operation wrappers of Addressables because other variables
                     // are linked in a way such that the search can take forever to complete
-                    else if (currType.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null && propertyName != "Result")
-                        continue;
-                    else if ((currType == typeof(AsyncOperationHandle) || currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null) && propertyName != "Result")
+                    else if ((type == typeof(AsyncOperationHandle) || type.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null || type.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null) && name != "Result")
                         continue;
 #endif
 #if ASSET_USAGE_URP
                     // These properties log unnecessary errors to console
-                    else if (typeof(UniversalRenderer).IsAssignableFrom(currType) && (propertyName == "currentRenderGraphCameraColorHandle" || propertyName == "nextRenderGraphCameraColorHandle"))
+                    else if (typeof(UniversalRenderer).IsAssignableFrom(type) && (name == "currentRenderGraphCameraColorHandle" || name == "nextRenderGraphCameraColorHandle"))
                         continue;
 #endif
-					else
-					{
-						VariableGetVal getter = property.CreateGetter();
-                        if (getter != null)
-                            validVariables.Add(new VariableGetterHolder(property, getter));
-					}
-				}
+                    
+                    if (property.CreateGetter() is VariableGetVal getter)
+                        validVariables.Add(new VariableGetterHolder(property, getter));
+                }
+            }
 
-				currType = currType.BaseType;
-			}
-
-			result = validVariables.ToArray();
-
-			// Cache the filtered fields
-			typeToVariables.Add( type, result );
-
-			return result;
-		}
+            return validVariables.ToArray();
+        }
 
 		// Credit: http://answers.unity.com/answers/425602/view.html
 		// Returns the raw System.Object value of a SerializedProperty
