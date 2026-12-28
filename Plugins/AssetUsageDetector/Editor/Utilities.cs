@@ -28,6 +28,9 @@ namespace AssetUsageDetectorNamespace
 			typeof( string ), typeof( Vector4 ), typeof( Vector3 ), typeof( Vector2 ), typeof( Rect ),
 			typeof( Quaternion ), typeof( Color ), typeof( Color32 ), typeof( LayerMask ), typeof( Bounds ),
 			typeof( Matrix4x4 ), typeof( AnimationCurve ), typeof( Gradient ), typeof( RectOffset ),
+#if UNITY_6000_3_OR_NEWER
+            typeof(TransformHandle),
+#endif
 #if ASSET_USAGE_ADDRESSABLES
             typeof(ProvideHandle),
 #endif

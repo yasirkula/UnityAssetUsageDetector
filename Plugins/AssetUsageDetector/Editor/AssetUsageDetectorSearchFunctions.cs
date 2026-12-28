@@ -1696,10 +1696,10 @@ namespace AssetUsageDetectorNamespace
 
 					string propertyName = property.Name;
 
-					// Ignore "gameObject", "transform", "rectTransform" and "attachedRigidbody" properties of components to get more useful results
-					if( typeof( Component ).IsAssignableFrom( currType ) && ( propertyName == "gameObject" ||
-						propertyName == "transform" || propertyName == "attachedRigidbody" || propertyName == "rectTransform" ) )
-						continue;
+                    // Ignore "gameObject", "transform", "rectTransform" and "attachedRigidbody" properties of components to get more useful results
+                    if (typeof(Component).IsAssignableFrom(currType) && (propertyName == "gameObject" || propertyName == "transformHandle" ||
+                        propertyName == "transform" || propertyName == "attachedRigidbody" || propertyName == "rectTransform"))
+                        continue;
 #if ASSET_USAGE_UGUI
 					// Ignore "canvasRenderer" and "canvas" properties of Graphic components to get more useful results
 					else if( typeof( Graphic ).IsAssignableFrom( currType ) &&
