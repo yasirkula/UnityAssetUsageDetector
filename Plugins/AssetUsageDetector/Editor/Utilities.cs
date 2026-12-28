@@ -356,10 +356,16 @@ namespace AssetUsageDetectorNamespace
         // Check if instances of this type should be searched for references
         public static bool CanSearchInstancesWithReflection(this Type type)
         {
-            if (!typeSearchableStateLookup.TryGetValue(type, out bool canSearch))
-                typeSearchableStateLookup[type] = canSearch = type.CanSearchInstancesWithReflectionInternal();
+            if (typeSearchableStateLookup.TryGetValue(type, out bool canSearch))
+                return canSearch;
 
-            return canSearch;
+            // To avoid StackOverflowException while searching recursive types like "class NodeList : List<NodeList>", fill the lookup table first
+            typeSearchableStateLookup[type] = true;
+            if (type.CanSearchInstancesWithReflectionInternal())
+                return true;
+            
+            typeSearchableStateLookup[type] = false;
+            return false;
         }
 
         private static bool CanSearchInstancesWithReflectionInternal(this Type type)
