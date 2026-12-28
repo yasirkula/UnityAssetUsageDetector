@@ -21,6 +21,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Tilemaps;
 #if ASSET_USAGE_ADDRESSABLES
 using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 #endif
 using Object = UnityEngine.Object;
 
@@ -1567,7 +1568,6 @@ namespace AssetUsageDetectorNamespace
                     if (variableValue is IEnumerable enumerable && variableValue is not Object)
 					{
 						// If the field is IEnumerable (possibly an array or collection), search through members of it
-						// Note that Transform IEnumerable (children of the transform) is not iterated
 						int index = 0;
 						List<Object> foundReferences = null;
                         foreach (object element in enumerable)
@@ -1646,12 +1646,23 @@ namespace AssetUsageDetectorNamespace
 						continue;
 
 					// Additional filtering for fields:
+					string fieldName = field.Name;
 #if ASSET_USAGE_UGUI
 					// 1- Ignore "m_RectTransform", "m_CanvasRenderer" and "m_Canvas" fields of Graphic components
-					string fieldName = field.Name;
 					if( typeof( Graphic ).IsAssignableFrom( currType ) &&
 						( fieldName == "m_RectTransform" || fieldName == "m_CanvasRenderer" || fieldName == "m_Canvas" ) )
 						continue;
+#endif
+#if ASSET_USAGE_ADDRESSABLES
+                    // Search only the 'Result' property of async operation wrappers of Addressables because other variables
+                    // are linked in a way such that the search can take forever to complete
+                    if (currType.IsGenericType && typeof(AsyncOperationBase<>).IsAssignableFrom(currType.GetGenericTypeDefinition()))
+                        continue;
+                    if (currType == typeof(AsyncOperationHandle) || (currType.IsGenericType && typeof(AsyncOperationHandle<>).IsAssignableFrom(currType.GetGenericTypeDefinition())))
+                        continue;
+                    if ((fieldName == "m_ProvideHandle" || fieldName == "m_InternalOp" || fieldName == "m_DepOp" || fieldName == "m_WrappedOp") &&
+                        currType.Namespace != null && (currType.Namespace.StartsWith("UnityEngine.ResourceManagement") || currType.Namespace.StartsWith("UnityEngine.AddressableAssets")))
+                        continue;
 #endif
 
 					VariableGetVal getter = field.CreateGetter( type );
@@ -1720,6 +1731,14 @@ namespace AssetUsageDetectorNamespace
 					// (this is how callStack works, it prevents searching an object if it's already in callStack to avoid infinite recursion)
 					else if( propertyName == "users" && typeof( TerrainData ).IsAssignableFrom( currType ) )
 						continue;
+#if ASSET_USAGE_ADDRESSABLES
+                    // Search only the 'Result' property of async operation wrappers of Addressables because other variables
+                    // are linked in a way such that the search can take forever to complete
+                    else if (currType.IsGenericType && typeof(AsyncOperationBase<>).IsAssignableFrom(currType.GetGenericTypeDefinition()) && propertyName != "Result")
+                        continue;
+                    else if ((currType == typeof(AsyncOperationHandle) || (currType.IsGenericType && typeof(AsyncOperationHandle<>).IsAssignableFrom(currType.GetGenericTypeDefinition()))) && propertyName != "Result")
+                        continue;
+#endif
 					else
 					{
 						VariableGetVal getter = property.CreateGetter();
