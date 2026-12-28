@@ -409,7 +409,7 @@ namespace AssetUsageDetectorNamespace
 
             if (type.IsArray && !type.GetElementType().CanSearchInstancesWithReflection())
                 return false;
-            if (type.GetGenericArgumentFor(typeof(IList<>)) is Type genericArgument && genericArgument.CanSearchInstancesWithReflection())
+            if (type.GetGenericArgumentFor(typeof(IList<>)) is Type genericArgument && !genericArgument.CanSearchInstancesWithReflection())
                 return false;
 
             return true;

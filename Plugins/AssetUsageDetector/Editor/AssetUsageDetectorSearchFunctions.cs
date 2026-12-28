@@ -1738,7 +1738,7 @@ namespace AssetUsageDetectorNamespace
                     // are linked in a way such that the search can take forever to complete
                     else if (currType.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null && propertyName != "Result")
                         continue;
-                    else if (currType == typeof(AsyncOperationHandle) || (currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null && propertyName != "Result"))
+                    else if ((currType == typeof(AsyncOperationHandle) || currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null) && propertyName != "Result")
                         continue;
 #endif
 #if ASSET_USAGE_URP
