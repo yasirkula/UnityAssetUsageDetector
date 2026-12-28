@@ -1659,12 +1659,12 @@ namespace AssetUsageDetectorNamespace
 #if ASSET_USAGE_ADDRESSABLES
                     // Search only the 'Result' property of async operation wrappers of Addressables because other variables
                     // are linked in a way such that the search can take forever to complete
-                    if (currType.IsGenericType && typeof(AsyncOperationBase<>).IsAssignableFrom(currType.GetGenericTypeDefinition()))
+                    if (currType.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null)
                         continue;
-                    if (currType == typeof(AsyncOperationHandle) || (currType.IsGenericType && typeof(AsyncOperationHandle<>).IsAssignableFrom(currType.GetGenericTypeDefinition())))
+                    else if (currType == typeof(AsyncOperationHandle) || currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null)
                         continue;
-                    if ((fieldName == "m_ProvideHandle" || fieldName == "m_InternalOp" || fieldName == "m_DepOp" || fieldName == "m_WrappedOp") &&
-                        currType.Namespace != null && (currType.Namespace.StartsWith("UnityEngine.ResourceManagement") || currType.Namespace.StartsWith("UnityEngine.AddressableAssets")))
+                    else if ((fieldName == "m_ProvideHandle" || fieldName == "m_InternalOp" || fieldName == "m_DepOp" || fieldName == "m_WrappedOp") && currType.Namespace is string @namespace &&
+                        (@namespace.StartsWithFast("UnityEngine.ResourceManagement") || @namespace.StartsWithFast("UnityEngine.AddressableAssets")))
                         continue;
 #endif
 
@@ -1736,9 +1736,9 @@ namespace AssetUsageDetectorNamespace
 #if ASSET_USAGE_ADDRESSABLES
                     // Search only the 'Result' property of async operation wrappers of Addressables because other variables
                     // are linked in a way such that the search can take forever to complete
-                    else if (currType.IsGenericType && typeof(AsyncOperationBase<>).IsAssignableFrom(currType.GetGenericTypeDefinition()) && propertyName != "Result")
+                    else if (currType.GetGenericArgumentFor(typeof(AsyncOperationBase<>)) != null && propertyName != "Result")
                         continue;
-                    else if ((currType == typeof(AsyncOperationHandle) || (currType.IsGenericType && typeof(AsyncOperationHandle<>).IsAssignableFrom(currType.GetGenericTypeDefinition()))) && propertyName != "Result")
+                    else if (currType == typeof(AsyncOperationHandle) || (currType.GetGenericArgumentFor(typeof(AsyncOperationHandle<>)) != null && propertyName != "Result"))
                         continue;
 #endif
 #if ASSET_USAGE_URP
