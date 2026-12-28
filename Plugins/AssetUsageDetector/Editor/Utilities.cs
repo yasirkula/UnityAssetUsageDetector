@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Unity.Collections;
+using Unity.Jobs;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.U2D;
@@ -12,6 +13,8 @@ using UnityEngine;
 using UnityEngine.Rendering.Universal;
 #endif
 #if ASSET_USAGE_ADDRESSABLES
+using UnityEngine.AddressableAssets.ResourceLocators;
+using UnityEngine.ResourceManagement.ResourceLocations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 #endif
 using UnityEngine.SceneManagement;
@@ -377,6 +380,23 @@ namespace AssetUsageDetectorNamespace
             if (typeof(Task).IsAssignableFrom(type))
                 return false;
 
+            // Job System and Unity.Mathematics types like float3 can't hold UnityEngine.Object references while taking too much time to search
+            if (typeof(IJob).IsAssignableFrom(type) || typeof(IJobFor).IsAssignableFrom(type) || typeof(IJobParallelFor).IsAssignableFrom(type))
+                return false;
+            if (@namespace.StartsWithFast("Unity.Mathematics"))
+                return false;
+#if ASSET_USAGE_ADDRESSABLES
+            // These take forever to search. I don't know if they can have references to searched objects but excluding them
+            // is a tradeoff we must make to ensure the search actually completes
+            if (typeof(IResourceLocator).IsAssignableFrom(type))
+                return false;
+            if (typeof(IResourceProvider).IsAssignableFrom(type))
+                return false;
+            if (typeof(IResourceLocation).IsAssignableFrom(type))
+                return false;
+            if (@namespace.StartsWithFast("UnityEngine.AddressableAssets.ResourceLocators"))
+                return false;
+#endif
 #if ASSET_USAGE_URP_17_OR_NEWER
             // Its properties log unnecessary errors to console
             if (typeof(UniversalResourceDataBase).IsAssignableFrom(type))
