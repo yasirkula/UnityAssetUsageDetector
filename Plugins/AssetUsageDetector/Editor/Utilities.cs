@@ -31,6 +31,9 @@ namespace AssetUsageDetectorNamespace
 #if ASSET_USAGE_ADDRESSABLES
             typeof(ProvideHandle),
 #endif
+#if ASSET_USAGE_URP
+            typeof(UniversalRenderer).Assembly.GetType("UnityEngine.Rendering.Universal.DebugHandler"), // It takes an absurdly long time to search this
+#endif
 			typeof( bool[] ), typeof( byte[] ), typeof( sbyte[] ), typeof( char[] ), typeof( decimal[] ),
 			typeof( double[] ), typeof( float[] ), typeof( int[] ), typeof( uint[] ), typeof( long[] ),
 			typeof( ulong[] ), typeof( short[] ), typeof( ushort[] ), typeof( string[] ),
