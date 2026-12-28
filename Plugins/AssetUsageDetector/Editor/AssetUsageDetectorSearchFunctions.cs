@@ -1533,6 +1533,9 @@ namespace AssetUsageDetectorNamespace
 		// Search through variables of an object with reflection
 		private void SearchVariablesWithReflection( ReferenceNode referenceNode )
 		{
+            if (!referenceNode.nodeObject.GetType().CanSearchInstancesWithReflection())
+                return;
+
 			// Get filtered variables for this object
 			VariableGetterHolder[] variables = GetFilteredVariablesForType( referenceNode.nodeObject.GetType() );
 			for( int i = 0; i < variables.Length; i++ )
@@ -1642,9 +1645,8 @@ namespace AssetUsageDetectorNamespace
 					if( Attribute.IsDefined( field, typeof( ObsoleteAttribute ) ) )
 						continue;
 
-					// Skip primitive types
-					if( field.FieldType.IsIgnoredUnityType() )
-						continue;
+                    if (!field.FieldType.CanSearchInstancesWithReflection())
+                        continue;
 
 					// Additional filtering for fields:
 					string fieldName = field.Name;
@@ -1677,9 +1679,8 @@ namespace AssetUsageDetectorNamespace
 					if( Attribute.IsDefined( property, typeof( ObsoleteAttribute ) ) )
 						continue;
 
-					// Skip primitive types
-					if( property.PropertyType.IsIgnoredUnityType() )
-						continue;
+                    if (!property.PropertyType.CanSearchInstancesWithReflection())
+                        continue;
 
 					// Skip properties without a getter function
 					MethodInfo propertyGetter = property.GetGetMethod( true );

@@ -22,12 +22,13 @@ namespace AssetUsageDetectorNamespace
 {
 	public static class Utilities
 	{
-		// A set of commonly used Unity types
-		private static readonly HashSet<Type> primitiveUnityTypes = new HashSet<Type>()
-		{
-			typeof( string ), typeof( Vector4 ), typeof( Vector3 ), typeof( Vector2 ), typeof( Rect ),
-			typeof( Quaternion ), typeof( Color ), typeof( Color32 ), typeof( LayerMask ), typeof( Bounds ),
-			typeof( Matrix4x4 ), typeof( AnimationCurve ), typeof( Gradient ), typeof( RectOffset ),
+        // A set of commonly used types that won't be searched for references
+        private static readonly HashSet<Type> commonUnsearchableTypes = new HashSet<Type>()
+        {
+            typeof(string), typeof(Vector4), typeof(Vector3), typeof(Vector2), typeof(Rect),
+            typeof(Vector3Int), typeof(Vector2Int), typeof(RectInt), typeof(BoundsInt),
+            typeof(Quaternion), typeof(Color), typeof(Color32), typeof(LayerMask), typeof(Bounds),
+            typeof(Matrix4x4), typeof(AnimationCurve), typeof(Gradient), typeof(RectOffset),
 #if UNITY_6000_3_OR_NEWER
             typeof(TransformHandle),
 #endif
@@ -37,22 +38,8 @@ namespace AssetUsageDetectorNamespace
 #if ASSET_USAGE_URP
             typeof(UniversalRenderer).Assembly.GetType("UnityEngine.Rendering.Universal.DebugHandler"), // It takes an absurdly long time to search this
 #endif
-			typeof( bool[] ), typeof( byte[] ), typeof( sbyte[] ), typeof( char[] ), typeof( decimal[] ),
-			typeof( double[] ), typeof( float[] ), typeof( int[] ), typeof( uint[] ), typeof( long[] ),
-			typeof( ulong[] ), typeof( short[] ), typeof( ushort[] ), typeof( string[] ),
-			typeof( Vector4[] ), typeof( Vector3[] ), typeof( Vector2[] ), typeof( Rect[] ),
-			typeof( Quaternion[] ), typeof( Color[] ), typeof( Color32[] ), typeof( LayerMask[] ), typeof( Bounds[] ),
-			typeof( Matrix4x4[] ), typeof( AnimationCurve[] ), typeof( Gradient[] ), typeof( RectOffset[] ),
-			typeof( List<bool> ), typeof( List<byte> ), typeof( List<sbyte> ), typeof( List<char> ), typeof( List<decimal> ),
-			typeof( List<double> ), typeof( List<float> ), typeof( List<int> ), typeof( List<uint> ), typeof( List<long> ),
-			typeof( List<ulong> ), typeof( List<short> ), typeof( List<ushort> ), typeof( List<string> ),
-			typeof( List<Vector4> ), typeof( List<Vector3> ), typeof( List<Vector2> ), typeof( List<Rect> ),
-			typeof( List<Quaternion> ), typeof( List<Color> ), typeof( List<Color32> ), typeof( List<LayerMask> ), typeof( List<Bounds> ),
-			typeof( List<Matrix4x4> ), typeof( List<AnimationCurve> ), typeof( List<Gradient> ), typeof( List<RectOffset> ),
-			typeof( Vector3Int ), typeof( Vector2Int ), typeof( RectInt ), typeof( BoundsInt ),
-			typeof( Vector3Int[] ), typeof( Vector2Int[] ), typeof( RectInt[] ), typeof( BoundsInt[] ),
-			typeof( List<Vector3Int> ), typeof( List<Vector2Int> ), typeof( List<RectInt> ), typeof( List<BoundsInt> )
 		};
+        private static readonly Dictionary<Type, bool> typeSearchableStateLookup = new();
 
 		private static readonly string reflectionNamespace = typeof( Assembly ).Namespace;
 		private static readonly string nativeCollectionsNamespace = typeof( NativeArray<int> ).Namespace;
@@ -363,36 +350,77 @@ namespace AssetUsageDetectorNamespace
 			return t1.GetSiblingIndex() - t2.GetSiblingIndex();
 		}
 
-		// Check if instances of this type should be searched for references
-		public static bool IsIgnoredUnityType( this Type type )
-		{
-			if( type.IsPrimitive || primitiveUnityTypes.Contains( type ) || type.IsEnum )
-				return true;
+        // Check if instances of this type should be searched for references
+        public static bool CanSearchInstancesWithReflection(this Type type)
+        {
+            if (!typeSearchableStateLookup.TryGetValue(type, out bool canSearch))
+                typeSearchableStateLookup[type] = canSearch = type.CanSearchInstancesWithReflectionInternal();
 
-			// Searching NativeArrays for reference can throw InvalidOperationException if the collection is disposed
-			if( type.Namespace == nativeCollectionsNamespace )
-				return true;
+            return canSearch;
+        }
 
-			// Searching assembly variables for reference throws InvalidCastException on .NET 4.0 runtime
-			if( typeof( Type ).IsAssignableFrom( type ) || type.Namespace == reflectionNamespace )
-				return true;
+        private static bool CanSearchInstancesWithReflectionInternal(this Type type)
+        {
+            if (type.IsPrimitive || commonUnsearchableTypes.Contains(type) || type.IsEnum)
+                return false;
 
-			// Searching Tasks for reference may freeze Unity since Task.Result freezes the active thread if Task hasn't completed yet
+            // Searching NativeArrays for reference can throw InvalidOperationException if the collection is disposed
+            string @namespace = type.Namespace ?? "";
+            if (@namespace == nativeCollectionsNamespace)
+                return false;
+
+            // Searching assembly variables for reference throws InvalidCastException on .NET 4.0 runtime
+            if (typeof(Type).IsAssignableFrom(type) || @namespace == reflectionNamespace)
+                return false;
+
+            // Searching Tasks for reference may freeze Unity since Task.Result freezes the active thread if Task hasn't completed yet
             if (typeof(Task).IsAssignableFrom(type))
-                return true;
+                return false;
 
 #if ASSET_USAGE_URP_17_OR_NEWER
             // Its properties log unnecessary errors to console
             if (typeof(UniversalResourceDataBase).IsAssignableFrom(type))
-                return true;
+                return false;
 #endif
 
             // Searching pointers, ref variables or ref structs for reference throws ArgumentException
             if (type.IsPointer || type.IsByRef || type.IsByRefLike)
-                return true;
+                return false;
 
-			return false;
-		}
+            if (type.IsArray && !type.GetElementType().CanSearchInstancesWithReflection())
+                return false;
+            if (type.GetGenericArgumentFor(typeof(IList<>)) is Type genericArgument && genericArgument.CanSearchInstancesWithReflection())
+                return false;
+
+            return true;
+        }
+
+        public static Type GetGenericArgumentFor(this Type type, Type genericTypeDefinition)
+        {
+            bool CheckType(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == genericTypeDefinition;
+
+            if (genericTypeDefinition.IsInterface)
+            {
+                if (CheckType(type))
+                    return type.GetGenericArguments()[0];
+
+                foreach (Type @interface in type.GetInterfaces())
+                {
+                    if (CheckType(@interface))
+                        return @interface.GetGenericArguments()[0];
+                }
+            }
+            else
+            {
+                for (; type != null; type = type.BaseType)
+                {
+                    if (CheckType(type))
+                        return type.GetGenericArguments()[0];
+                }
+            }
+
+            return null;
+        }
 
 		// Get <get> function for a field
 		public static VariableGetVal CreateGetter( this FieldInfo fieldInfo, Type type )
